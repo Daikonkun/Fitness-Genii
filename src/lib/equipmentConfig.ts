@@ -39,7 +39,7 @@ export function configAllows(exercise: ExerciseDefinition, config: EquipmentConf
   if (exercise.equipment.includes("wall") && !config.supports.wall) return false;
   if (exercise.equipment.includes("dumbbells")) {
     if (!config.dumbbells) return false;
-    if (!["goblet-squat","supported-dumbbell-row"].includes(exercise.id) && config.dumbbells.count < 2) return false;
+    if (!["goblet-squat","supported-dumbbell-row","single-arm-floor-press"].includes(exercise.id) && config.dumbbells.count < 2) return false;
   }
   return true;
 }

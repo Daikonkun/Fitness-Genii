@@ -28,6 +28,7 @@ export function bandEquipmentCompatible(exercise: ExerciseDefinition, equipment:
   const config = readEquipmentConfig(equipment);
   if (config) return configAllows(exercise, config);
   if (isStructuredEquipment(equipment)) return false;
+  if (/^(none|bodyweight|無|无)$/i.test(equipment?.trim() ?? "")) return exercise.equipment.length === 0;
   const setup = bandSetup(equipment);
   if (exercise.equipment.includes("band")) return setup === "flat" || setup === "both";
   if (exercise.equipment.some(part => part === "padded-chest-expander" || part === "kit-bar")) return setup === "innstar_primary";
@@ -35,7 +36,11 @@ export function bandEquipmentCompatible(exercise: ExerciseDefinition, equipment:
   return true;
 }
 
+export function usesKit(exercise: ExerciseDefinition) {
+  return exercise.equipment.includes("handled-tubes-foot-straps") || exercise.equipment.includes("padded-chest-expander");
+}
+
 export function missingKitFocus(exercises: ExerciseDefinition[], equipment: string | null | undefined) {
   if (bandSetup(equipment) !== "innstar_primary") return [];
-  return (["chest", "back", "core"] as const).filter(focus => !exercises.some(exercise => exercise.focus === focus));
+  return (["chest", "back", "core"] as const).filter(focus => !exercises.some(exercise => usesKit(exercise) && exercise.focus === focus));
 }

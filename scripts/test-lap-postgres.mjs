@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
+import { loadTypeScriptModule as load } from './lib/load-typescript.mjs';
 const name = `fitness-lap-test-${process.pid}`;
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
 const sql = (text) => execFileSync('docker', ['exec', '-i', name, 'psql', '-U', 'postgres', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
@@ -61,5 +62,21 @@ try {
   sql("update daily_plans set plan_date=plan_date-1;");rejects(lap(row().lap_number),'not editable');
   sql("update daily_plans set plan_date=plan_date+1,status='executed';");rejects(lap(row().lap_number),'not editable');
   assert.equal(sql("select has_function_privilege('anon','advance_plan_item_lap(uuid,integer)','execute');"),'f');
+  const { exercises, canonicalCopy } = load("src/lib/exercises/catalogue.ts");
+  const allItems = exercises.map(e => ({...canonicalCopy(e), exercise_id:e.id, prescription:"Test", planned_seconds:60}));
+  const writePlan = items => {
+    const sections = [];
+    for (let i=0;i<items.length;i+=20) sections.push({
+      section_type:"main_workout",title_en:"Main",title_zh:"訓練",items:items.slice(i,i+20)
+    });
+    return call(`select create_structured_plan_revision(null, (now() at time zone 'Asia/Hong_Kong')::date,
+      $json$${JSON.stringify({sections})}$json$::jsonb,'Catalogue test','','fixture','{}'::jsonb);`);
+  };
+  const revision = writePlan(allItems);
+  assert.equal(call(`select count(distinct exercise_id) from plan_items where plan_id='${revision}';`),String(exercises.length));
+  assert.throws(()=>writePlan([{...allItems[0],exercise_id:"not-in-catalogue"}]),
+    e=>e.stderr.includes("plan_items_supported_exercise_id"));
+  assert.equal(call("select id from daily_plans where is_current;"),revision);
+  console.log(`PostgreSQL: all ${exercises.length} exercise IDs saved, invalid revision rolled back.`);
   console.log('PostgreSQL: migrations, defaults, lap persistence, pause/resume/switch, duplicate concurrency, Done race, ownership, historical/finished plans and anonymous restrictions passed.');
 } finally {try {docker('rm','-f','-v',name);} catch { /* Already removed. */ }}

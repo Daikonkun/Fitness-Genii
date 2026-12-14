@@ -26,7 +26,9 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { formatStopwatch, workoutMetrics } from "@/lib/workout";
 import { bandSetup, equipmentDescription } from "@/lib/exercises/equipment";
+import { fourAreaFocus, rotationSize } from "@/lib/exercises/rotationSettings";
 import { EquipmentInput } from "@/components/EquipmentInput";
+import { ExerciseLibrary } from "@/components/ExerciseLibrary";
 import { readEquipmentConfig, isStructuredEquipment, emptyEquipment, equipmentConfigSchema, serializeEquipment, type EquipmentConfig } from "@/lib/equipmentConfig";
 import { WorkoutPlan } from "@/components/WorkoutPlan";
 import { ExerciseRecordsCalendar } from "@/components/ExerciseRecordsCalendar";
@@ -85,6 +87,13 @@ export function Dashboard({ data }: { data: DashboardData }) {
   });
   const equipmentResult=equipmentConfigSchema.safeParse(equipment);
   const equipmentDirty=!equipmentResult.success || serializeEquipment(equipmentResult.data) !== target.equipment;
+  const [savedInputs, setSavedInputs] = useState({ target: data.target, body: data.bodyStatus });
+  const inputsDirty = equipmentDirty || !savedInputs.target || !savedInputs.body ||
+    target.exercise_minutes !== savedInputs.target.exercise_minutes ||
+    target.focus !== savedInputs.target.focus || target.target_type !== savedInputs.target.target_type ||
+    target.goal_description !== savedInputs.target.goal_description ||
+    bodyStatus !== savedInputs.body;
+  const mainCount = rotationSize(target);
   const [todayPlan, setTodayPlan] = useState<DailyPlan | null>(data.todayPlan);
   const [planItems, setPlanItems] = useState<PlanItem[]>(data.todayPlanItems);
   const [intervals, setIntervals] = useState<ExerciseInterval[]>(data.todayIntervals);
@@ -194,7 +203,8 @@ export function Dashboard({ data }: { data: DashboardData }) {
         return;
       }
 
-      setTarget({...target, equipment:normalizedTarget.equipment});
+      setTarget(current => ({...current, equipment:normalizedTarget.equipment}));
+      setSavedInputs({ target, body: bodyStatus });
       setNotice({ type: "success", message: "Inputs saved. You can generate today's plan." });
     } finally {
       setSaving(false);
@@ -202,7 +212,7 @@ export function Dashboard({ data }: { data: DashboardData }) {
   }
 
   async function generatePlan() {
-    if (equipmentDirty) { setNotice({type:"error",message:"Save equipment inputs before generating. / 請先儲存器材設定再產生計劃。"}); return; }
+    if (inputsDirty) return;
     setGenerating(true);
     setNotice(null);
 
@@ -472,7 +482,27 @@ export function Dashboard({ data }: { data: DashboardData }) {
               placeholder="Lose 5 kg in two months, improve posture, build leg strength..."
             />
           </label>
-          <div className="form-grid">
+          <div className="rotation-presets" role="group" aria-label="Chest, back, core and legs">
+            <strong>Chest, back, core &amp; legs</strong>
+            <span lang="zh-Hant">胸、背、核心及腿部</span>
+            <div className="rotation-times">
+              {[30, 35, 40].map(minutes => (
+                <button key={minutes} type="button" aria-pressed={Boolean(mainCount) && target.exercise_minutes === minutes}
+                  onClick={() => {
+                    setTarget({ ...target, exercise_minutes: minutes, focus: fourAreaFocus });
+                    setDurationMinutes(minutes);
+                  }}>
+                  {minutes} min
+                </button>
+              ))}
+            </div>
+            <small aria-live="polite">
+              {mainCount
+                ? `3 warm-ups · ${mainCount} main moves · 3 cool-downs. Rest included.`
+                : "Choose a time to set all four areas, or enter a custom focus below."}
+            </small>
+          </div>
+          <div className="target-fields">
             <label>
               Time (minutes)
               <input
@@ -498,12 +528,12 @@ export function Dashboard({ data }: { data: DashboardData }) {
           </div>
           {!readEquipmentConfig(target.equipment) && target.equipment && <p className="muted">Previous equipment / 原有器材：{isStructuredEquipment(target.equipment) ? "Settings could not be read / 設定無法讀取" : equipmentDescription(target.equipment)}. Review the selections and weights before saving / 請確認選項及重量後儲存。</p>}
           <EquipmentInput value={equipment} onChange={setEquipment} />
-          {equipmentDirty && <p className="muted">Save inputs to use these equipment settings / 儲存後才會使用新器材設定。</p>}
+          {inputsDirty && <small className="muted">Save inputs to use these settings / 請先儲存設定。</small>}
           <button
             className="secondary-button"
             type="button"
             onClick={saveInputs}
-            disabled={saving}
+            disabled={saving || generating}
           >
             {saving ? <Loader2 className="spin" size={16} /> : <Save size={16} />}
             Save inputs
@@ -520,12 +550,13 @@ export function Dashboard({ data }: { data: DashboardData }) {
               className="primary-button"
               type="button"
               onClick={generatePlan}
-              disabled={generating || equipmentDirty || saving}
+              disabled={generating || inputsDirty || saving}
             >
               {generating ? <Loader2 className="spin" size={16} /> : <Sparkles size={16} />}
               {todayPlan ? "Regenerate plan" : "Generate plan"}
             </button>
           </div>
+          {inputsDirty && <small className="muted">Save inputs before generating / 請先儲存設定。</small>}
           <label>
             Feedback for regeneration
             <textarea
@@ -535,6 +566,7 @@ export function Dashboard({ data }: { data: DashboardData }) {
               placeholder="Too hard on knees, add dumbbell work, make it lower impact..."
             />
           </label>
+          {equipmentResult.success && <ExerciseLibrary equipment={equipmentResult.data} />}
           <article className="plan-output">
             {todayPlan ? (
               todayPlan.schema_version >= 2 && planItems.length ? (

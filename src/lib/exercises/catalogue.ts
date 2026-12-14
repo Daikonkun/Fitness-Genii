@@ -1,6 +1,8 @@
 import type { StructuredPlanItem } from "../types";
 
-export const EXERCISE_CATALOGUE_VERSION = 3;
+export const EXERCISE_CATALOGUE_VERSION = 4;
+export const trainingAreas = ["chest", "back", "core", "legs"] as const;
+export type TrainingArea = typeof trainingAreas[number];
 export type Equipment = "chair" | "wall" | "dumbbells" | "band" | "handled-tubes-foot-straps" | "padded-chest-expander" | "kit-bar";
 export type ExerciseDefinition = {
   id: string;
@@ -11,12 +13,54 @@ export type ExerciseDefinition = {
   cue: [string, string];
   held: boolean;
   reference: string;
-  focus?: "chest" | "back" | "core";
+  focus?: TrainingArea;
+};
+
+// Main exercises only. Mobility work for an area does not satisfy strength coverage.
+const byArea: Record<TrainingArea, string[]> = {
+  chest: [
+    "wall-push-up", "kneeling-push-up", "standard-push-up", "dumbbell-floor-press",
+    "innstar-bar-floor-press", "innstar-standing-chest-press", "palm-press",
+    "hand-release-push-up", "single-arm-floor-press"
+  ],
+  back: [
+    "supported-dumbbell-row", "band-pull-apart", "handled-tube-bent-over-row",
+    "handled-tube-seated-row", "prone-w-raise", "prone-y-raise", "prone-opposite-lift",
+    "dumbbell-bent-over-row", "handled-tube-seated-row-hold"
+  ],
+  core: [
+    "bird-dog", "dead-bug", "forearm-plank", "handled-tube-side-bend",
+    "knee-side-plank", "tabletop-toe-tap", "plank-shoulder-tap", "handled-tube-suitcase-hold"
+  ],
+  legs: [
+    "bodyweight-squat", "chair-sit-to-stand", "supported-reverse-lunge", "glute-bridge",
+    "standing-calf-raise", "goblet-squat", "dumbbell-romanian-deadlift", "handled-tube-romanian-deadlift",
+    "split-squat", "lateral-lunge", "single-leg-bridge", "wall-sit"
+  ]
 };
 
 // Original concise instructions; references support editorial review, not copied media.
 const ace = "https://www.acefitness.org/resources/everyone/exercise-library/";
 const movementReferences: Record<string, string> = {
+  "palm-press": "https://homepages.dsu.edu/mgeary/pass/PASS%20Student%20Books/Physical%20Education%20and%20Health/Personal%20Fitness/Personal%20Fitness.pdf#page=176",
+  "hand-release-push-up": "https://www.masterclass.com/articles/hand-release-push-ups-guide",
+  "single-arm-floor-press": "https://www.muscleandfitness.com/exercise/workouts/chest-exercises/one-arm-floor-press/",
+  "prone-w-raise": `${ace}249/prone-scapular-shoulder-stabilization-series-i-y-t-w-o-formation/`,
+  "prone-y-raise": `${ace}249/prone-scapular-shoulder-stabilization-series-i-y-t-w-o-formation/`,
+  "prone-opposite-lift": `${ace}53/contralateral-limb-raises/`,
+  "dumbbell-bent-over-row": "https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/bent-over-row/vid-20084680",
+  "handled-tube-seated-row-hold": "https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/seated-row/vid-20084669",
+  "knee-side-plank": `${ace}100/side-plank-modified/`,
+  "tabletop-toe-tap": "https://www.worcsacute.nhs.uk/leaflets/lower-back-pain-a-self-management-guide/",
+  "plank-shoulder-tap": "https://www.acefitness.org/resources/pros/expert-articles/5172/20-minute-at-home-bodyweight-circuit/",
+  "handled-tube-suitcase-hold": "https://www.physioprint.org/en/exercise/suitcase-carry",
+  "split-squat": "https://www.nhs.uk/live-well/exercise/knee-exercises-for-runners/",
+  "lateral-lunge": "https://www.acefitness.org/resources/everyone/blog/6971/5-lunge-variations-for-leaner-legs/",
+  "single-leg-bridge": "https://www.acefitness.org/resources/pros/expert-articles/5012/the-posterior-chain-workout/",
+  "wall-sit": "https://www.nhs.uk/live-well/exercise/knee-exercises-for-runners/",
+  "cat-cow": `${ace}15/cat-cow/`,
+  "knee-to-chest": "https://www.mayoclinic.org/healthy-lifestyle/adult-health/in-depth/back-pain/art-20546859",
+  "supine-chest-stretch": "https://www.royalberkshire.nhs.uk/media/ofsb2xxw/stretches-for-patients-with-dysfunctional-breathing_mar26.pdf#page=1",
   "innstar-bar-floor-press": "https://innstarstore.com/products/innstar%C2%AE-bench-press",
   "innstar-standing-chest-press": "https://innstarstore.com/products/innstar%C2%AE-bench-press",
   "handled-tube-side-bend": "https://www.fab-ent.com/MEDIA/41_INSTRUCTIONS/CANDOBANDLOOP_MANUAL.PDF",
@@ -45,7 +89,7 @@ function move(
     steps,
     cue,
     held,
-    focus: ({ "innstar-bar-floor-press": "chest", "innstar-standing-chest-press": "chest", "handled-tube-side-bend": "core", "handled-tube-bent-over-row": "back", "handled-tube-seated-row": "back" } as Record<string, "chest" | "back" | "core">)[id],
+    focus: trainingAreas.find(area => byArea[area].includes(id)),
     reference: movementReferences[id] ?? ace
   };
 }
@@ -640,6 +684,158 @@ export const exercises: ExerciseDefinition[] = [
       "膝蓋彎曲至舒適幅度，頸部放鬆。"
     ],
     true
+  ),
+  move(
+    "palm-press", "Standing palm press", "站姿合掌夾胸", [],
+    [
+      ["Stand tall with elbows out and palms facing each other at chest height.", "站直，手肘向外，掌心相對置於胸前。"],
+      ["Bring your palms together and press gently while breathing evenly.", "雙掌合攏，輕輕互壓，保持呼吸平穩。"],
+      ["Ease off the pressure and separate your hands.", "慢慢放鬆，雙掌分開。"]
+    ], ["Keep your shoulders relaxed and wrists comfortable.", "肩膀放鬆，手腕保持舒適。"], true
+  ),
+  move(
+    "hand-release-push-up", "Hand-release push-up", "離手掌上壓", [],
+    [
+      ["Start in a high plank with hands just outside shoulder width.", "從直臂平板支撐開始，手距略寬於肩。"],
+      ["Lower your whole body to the floor. Briefly lift both palms once your chest rests down.", "身體一起降至地面，胸部着地後短暫抬起雙掌。"],
+      ["Replace both palms and push up with your hips and shoulders rising together.", "雙掌放回原位，肩髖同步推起。"]
+    ], ["Reset your brace before pressing up.", "推起前先收緊腹部。"]
+  ),
+  move(
+    "single-arm-floor-press", "Single-arm dumbbell floor press", "單臂啞鈴地板臥推", ["dumbbells"],
+    [
+      ["Lie on your back with knees bent. Rest one upper arm on the floor with a dumbbell above the elbow and the free palm down.", "仰臥屈膝，一側上臂貼地，啞鈴置於肘上方，另一手掌心向下撐地。"],
+      ["Press the dumbbell up over that shoulder without rolling your trunk.", "將啞鈴推至同側肩膀上方，軀幹保持穩定。"],
+      ["Lower until the upper arm touches down softly. Set the weight down before switching sides.", "慢慢放下至上臂輕觸地面，先放穩啞鈴再換邊。"]
+    ], ["Keep both feet and the opposite shoulder grounded.", "雙腳和對側肩膀貼地。"]
+  ),
+  move(
+    "prone-w-raise", "Prone W raise", "俯臥 W 字提臂", [],
+    [
+      ["Lie face down with elbows bent, upper arms angled out and thumbs pointing up in a W.", "俯臥，屈肘，上臂斜向外，拇指朝上，雙臂呈 W 字形。"],
+      ["Draw the shoulder blades gently together and float elbows and hands just off the floor.", "肩胛骨輕輕向內收，雙肘和雙手微微離地。"],
+      ["Lower both arms slowly and relax your shoulders.", "雙臂緩慢放下，放鬆肩膀。"]
+    ], ["Look down and keep your chest resting on the floor.", "視線向下，胸部貼地。"]
+  ),
+  move(
+    "prone-y-raise", "Prone Y raise", "俯臥 Y 字提臂", [],
+    [
+      ["Lie face down. Reach diagonally overhead in a wide Y with thumbs up.", "俯臥，雙臂往頭頂斜上方伸展成 Y 字形，拇指朝上。"],
+      ["Reach long and lift both arms a little, keeping your chest down.", "雙臂向遠處伸並稍稍抬起，胸部保持貼地。"],
+      ["Lower your arms gently along the same line.", "雙臂沿原路輕輕放下。"]
+    ], ["Keep space between your ears and shoulders.", "肩膀遠離耳朵。"]
+  ),
+  move(
+    "prone-opposite-lift", "Prone opposite arm and leg lift", "俯臥對側手腳抬起", [],
+    [
+      ["Lie face down with arms reaching forward and legs long.", "俯臥，雙臂前伸，雙腿伸直。"],
+      ["Lift one arm and the opposite leg a little while keeping your pelvis down.", "一臂和對側腿稍稍抬起，骨盆貼地。"],
+      ["Set both down gently and alternate sides.", "輕輕放下手腳，左右交替。"]
+    ], ["Reach away from your body without arching your back.", "手腳往遠處伸展，避免拱腰。"]
+  ),
+  move(
+    "dumbbell-bent-over-row", "Two-dumbbell bent-over row", "雙啞鈴俯身划船", ["dumbbells"],
+    [
+      ["Stand with a dumbbell in each hand. Soften your knees, hinge at the hips and let both arms hang.", "雙手各握一個啞鈴站立，膝蓋微彎，屈髖前傾，雙臂下垂。"],
+      ["Draw both elbows back close to your sides, bringing the weights toward your lower ribs.", "兩肘沿身體兩側後拉，將啞鈴帶向下肋。"],
+      ["Lower both weights slowly until your arms are long.", "慢慢放下啞鈴，雙臂伸直。"]
+    ], ["Keep your spine neutral and torso still throughout.", "脊椎保持中立，軀幹全程穩定。"]
+  ),
+  move(
+    "handled-tube-seated-row-hold", "Foot-strap seated row hold", "腳套拉力管坐姿划船靜止保持", ["handled-tubes-foot-straps"],
+    [
+      ["Use only straps approved for seated rows. Secure each tube to its matching foot strap and handle. Sit tall with knees soft and arms extended.", "只用適合坐姿划船的腳套。每條拉力管接好同側腳套及手柄，坐直，膝蓋微彎，雙臂前伸。"],
+      ["Pull the handles toward your lower ribs and hold steady with elbows back. Keep breathing.", "手柄拉向下肋，雙肘向後，停留並保持呼吸。"],
+      ["Let both arms extend slowly before releasing tension.", "慢慢伸直雙臂，再解除張力。"]
+    ], ["Keep both feet still and avoid leaning back.", "雙腳固定，避免後仰。"], true
+  ),
+  move(
+    "knee-side-plank", "Bent-knee side plank", "屈膝側平板支撐", [],
+    [
+      ["Lie on one side with knees bent and stacked. Place your lower elbow under your shoulder and top hand on your hip.", "側臥，雙膝屈曲疊放，下方手肘置於肩下，上方手扶髖。"],
+      ["Press your forearm and bottom knee down. Lift your hips into a line from shoulder to knee and hold.", "前臂和下方膝蓋壓地，抬髖至肩、髖、膝成一直線並保持。"],
+      ["Lower slowly and set up on the other side.", "慢慢放下，換邊準備。"]
+    ], ["Keep your hips stacked and chest facing forward.", "兩髖上下對齊，胸口朝前。"], true
+  ),
+  move(
+    "tabletop-toe-tap", "Alternating tabletop toe taps", "仰臥屈膝交替點地", [],
+    [
+      ["Lie on your back, arms down, knees over hips and shins parallel to the floor.", "仰臥，雙臂放在身旁，膝蓋置於髖部上方，小腿與地面平行。"],
+      ["Keep one knee still. Lower the other bent leg until the toes lightly tap the floor.", "一膝保持不動，另一腿保持屈膝，慢慢下降至腳尖輕點地面。"],
+      ["Bring the leg back above the hip and alternate sides.", "把腿收回髖部上方，左右交替。"]
+    ], ["Shorten the reach if your lower back starts to lift.", "若腰部開始拱起，縮小動作幅度。"]
+  ),
+  move(
+    "plank-shoulder-tap", "High plank shoulder taps", "直臂平板交替拍肩", [],
+    [
+      ["Set up on hands and toes with hands under shoulders and feet a little wider than hips.", "雙手和腳尖撐地，手掌置於肩下，腳距略寬於髖。"],
+      ["Shift slightly onto one palm and tap the opposite shoulder with your free hand.", "重心稍移至一手，另一手輕拍對側肩膀。"],
+      ["Plant the hand again before switching sides.", "手掌撐穩地面後再換邊。"]
+    ], ["Keep both hips facing down and move slowly.", "兩髖保持朝下，緩慢動作。"]
+  ),
+  move(
+    "handled-tube-suitcase-hold", "Foot-strap suitcase hold", "腳套拉力管單側直立保持", ["handled-tubes-foot-straps"],
+    [
+      ["Use a kit approved for a single same-side handle and foot strap. With both feet planted, bend your knees slightly and take up slack beside your thigh.", "只使用可單側連接同側腳套及手柄的器材。雙腳站穩，微屈膝，手柄置於大腿旁，輕收鬆弛部分。"],
+      ["Stand tall against gentle tension. Hold both shoulders level with the loaded arm long and breathe normally.", "迎着輕微張力站直，負重側手臂自然伸直，雙肩維持水平，正常呼吸。"],
+      ["Soften your knees to ease tension. Fully unload before changing sides.", "微屈膝減低張力，完全卸力後再換邊。"]
+    ], ["Keep both feet down. Never shorten the tube or step with it loaded.", "雙腳貼地，切勿縮短拉力管或在受力時踏步。"], true
+  ),
+  move(
+    "split-squat", "Stationary split squat", "原地分腿蹲", [],
+    [
+      ["Stand in a staggered stance, feet hip-width apart and back heel lifted.", "雙腳前後錯開，左右與髖同寬，後腳跟提起。"],
+      ["Bend both knees, lowering the back knee toward the floor with your torso tall.", "軀幹挺直，雙膝彎曲，後膝向地面下降。"],
+      ["Press through the front foot to rise without stepping. Change sides after the set.", "前腳踩地起身，雙腳留在原位，完成一組後換邊。"]
+    ], ["Keep the front heel down and knee tracking over your toes.", "前腳跟貼地，膝蓋順着腳尖方向。"]
+  ),
+  move(
+    "lateral-lunge", "Alternating lateral lunge", "交替側弓步", [],
+    [
+      ["Stand tall with feet under hips and hands together in front of your chest.", "雙腳置於髖下站直，雙手合於胸前。"],
+      ["Step wide to one side. Sit your hips back over the stepping leg and keep the other leg long.", "向一側踏出大步，臀部往後坐向踏出一側，另一腿伸展。"],
+      ["Push off that foot to return to centre and alternate sides.", "踏出的一腳蹬地返回中央，左右交替。"]
+    ], ["Keep both soles down during the bend and toes facing forward.", "下蹲時雙腳掌貼地，腳尖朝前。"]
+  ),
+  move(
+    "single-leg-bridge", "Single-leg glute bridge", "單腿臀橋", [],
+    [
+      ["Lie on your back with one foot flat and the other leg extended in line with the planted thigh.", "仰臥，一腳平放地面，另一腿順着支撐側大腿方向伸直。"],
+      ["Press through the planted foot and raise both hips together.", "支撐腳踩地，兩髖同步抬高。"],
+      ["Lower slowly. Reset both feet before changing sides.", "慢慢下降，雙腳放穩後換邊。"]
+    ], ["Keep your pelvis level without arching your back.", "骨盆保持水平，避免拱腰。"]
+  ),
+  move(
+    "wall-sit", "Wall sit", "靠牆靜蹲", ["wall"],
+    [
+      ["Rest your back against a solid wall with feet forward and hip-width apart.", "背靠穩固牆面，雙腳往前放，與髖同寬。"],
+      ["Slide down to a comfortable bend and hold with feet flat.", "沿牆下滑至舒適的屈膝幅度，腳掌貼地並保持。"],
+      ["Press through both feet to slide back up.", "雙腳踩地，沿牆回升。"]
+    ], ["Breathe evenly and keep knees aligned with toes.", "保持呼吸，膝蓋對準腳尖。"], true
+  ),
+  move(
+    "cat-cow", "Cat–cow", "貓牛式", [],
+    [
+      ["Start on hands and knees, wrists under shoulders and knees under hips.", "四足跪姿，手腕在肩下，膝蓋在髖下。"],
+      ["Breathe out and slowly round your back, gently tucking your chin.", "呼氣，慢慢拱背，下巴微收。"],
+      ["Breathe in and gently reverse the curve, then come back to neutral.", "吸氣，背部輕輕反向伸展，再回到中立。"]
+    ], ["Keep the range easy and let your neck follow your spine.", "動作幅度以舒適為準，頸部隨脊椎自然移動。"]
+  ),
+  move(
+    "knee-to-chest", "Single knee-to-chest stretch", "仰臥單膝抱胸伸展", [],
+    [
+      ["Lie on your back with knees bent and both feet flat.", "仰臥屈膝，雙腳平放地上。"],
+      ["Bring one knee toward your chest, supporting the thigh with both hands. Hold gently.", "單膝靠近胸口，雙手托住大腿，輕輕保持。"],
+      ["Return the foot to the floor and switch sides.", "把腳放回地上，再換邊。"]
+    ], ["Rest your head on the floor and relax your shoulders.", "頭部貼地，肩膀放鬆。"], true
+  ),
+  move(
+    "supine-chest-stretch", "Lying chest opener", "仰臥開胸伸展", [],
+    [
+      ["Lie on your back with knees bent. Rest your hands lightly behind your head, elbows pointing up.", "仰臥屈膝，雙手輕放腦後，手肘朝上。"],
+      ["Let your elbows open out to a gentle chest stretch and hold.", "雙肘自然往外打開至胸前有輕微伸展感，保持姿勢。"],
+      ["Bring your elbows back in and lower your arms.", "雙肘收回，放下手臂。"]
+    ], ["Avoid pulling your head forward or pressing elbows down.", "不要拉頭向前或用力把肘壓下。"], true
   )
 ];
 export const exerciseIds = exercises.map((exercise) => exercise.id);

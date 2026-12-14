@@ -14,6 +14,11 @@ type WorkoutPlanProps = {
   onDataChange?: (items: PlanItem[], intervals: ExerciseInterval[]) => void;
 };
 
+function plannedTime(items: PlanItem[]) {
+  const seconds = items.reduce((total, item) => total + item.planned_seconds, 0);
+  return seconds % 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds / 60} min`;
+}
+
 export function WorkoutPlan({
   planId,
   items,
@@ -31,6 +36,7 @@ export function WorkoutPlan({
   const [error, setError] = useState<string | null>(null);
   const activeInterval = intervals.find((interval) => !interval.ended_at) ?? null;
   const activeIntervalId = activeInterval?.id ?? null;
+  const timed = items.length > 0 && items.every(item => item.planned_seconds > 0);
 
   useEffect(() => {
     if (!activeIntervalId) return;
@@ -144,13 +150,17 @@ export function WorkoutPlan({
 
   return (
     <div className="workout-plan">
+      {timed && <div className="plan-budget">
+        <strong>{plannedTime(items)} planned · 預計</strong>
+        <span>{items.filter(item => item.section_type === "main_workout").length} main exercises · 主訓練動作</span>
+      </div>}
       {error ? <div className="form-error" role="alert">{error}
         {needsSync ? <button type="button" className="secondary-button" disabled={busy} onClick={retrySync}>Refresh stopwatch</button> : null}
       </div> : null}
       {sections.map(([sectionPosition, sectionItems]) => (
         <section className="workout-section" key={sectionPosition}>
           <div className="workout-section-heading">
-            <h3>{sectionItems[0].section_title_en}</h3>
+            <h3>{sectionItems[0].section_title_en}{timed && ` · ${plannedTime(sectionItems)}`}</h3>
             <span>{sectionItems[0].section_title_zh}</span>
           </div>
           <div className="workout-item-list">

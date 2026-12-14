@@ -2,6 +2,7 @@
 
 import { ExerciseSketch } from "@/components/ExerciseSketch";
 import { resolveExercise } from "@/lib/exercises/catalogue";
+import { focusLabels } from "@/lib/exercises/rotationSettings";
 import { Check, Clock3, Flag, Pause, Play } from "lucide-react";
 import { formatStopwatch } from "@/lib/workout";
 import type { PlanItem } from "@/lib/types";
@@ -56,6 +57,9 @@ export function PlanItemCard({
           </button>
         </div>
         <span className="plan-item-copy">
+          {item.section_type === "main_workout" && exercise?.focus && (
+            <span className="plan-item-focus">{focusLabels[exercise.focus]}</span>
+          )}
           <strong>{item.title_en}</strong>
           <span className="plan-item-zh">{item.title_zh}</span>
           <span>{item.description_en}</span>

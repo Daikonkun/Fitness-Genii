@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { ExerciseDefinition } from "@/lib/exercises/catalogue";
 import {
   interpolatePose,
+  demoCue,
+  stillFrames,
   sketches,
   type Pose,
   type Sketch
@@ -21,7 +23,11 @@ export function SketchFigure({
   const [head, shoulder, hip, fe, fw, ne, nw, fk, fa, nk, na] = pose;
   const line = (...points: number[][]) =>
     points.map((p) => p.join(",")).join(" ");
-  const front = sketch.view === "Front";
+  const front = sketch.view === "Front" || sketch.prone;
+  const low = sketch.poses.every(frame => frame[0][1] > 110);
+  const spine = sketch.spineCurve
+    ? `M${shoulder} Q143,${140 + 4 * (shoulder[1] - 138)} ${hip}`
+    : `M${shoulder}L${hip}`;
   const pad = sketch.chestPad === "floor"
     ? [[79, 216], [124, 222]]
     : [[shoulder[0] - 16, shoulder[1] + 2], [shoulder[0] - 16, shoulder[1] + 32]];
@@ -44,12 +50,22 @@ export function SketchFigure({
   );
   return (
     <svg
-      viewBox="0 0 300 250"
+      viewBox={low ? "0 77 300 172" : "0 0 300 250"}
       role="img"
       aria-label={label}
       className="exercise-sketch"
     >
-      <path d="M20 229H280" stroke="#ccd9d0" strokeWidth="2" />
+      {sketch.prone
+        ? <rect x="53" y="15" width="194" height="222" rx="12" fill="#e8efe6" stroke="#c3d5c8" />
+        : <path d="M20 229H280" stroke="#ccd9d0" strokeWidth="2" />}
+      {sketch.prone && [3, 5].map(i => (
+        <polyline key={i} points={line(sketch.poses[0][i], sketch.poses[0][i + 1])}
+          stroke="#d9e2d8" strokeLinecap="round" strokeWidth="15" fill="none" />
+      ))}
+      {sketch.track?.map(i => (
+        <path key={i} d={`M${sketch.poses[0][i]}L${sketch.poses[1][i]}`}
+          stroke="#b85c38" strokeDasharray="2 5" strokeWidth="2" strokeLinecap="round" />
+      ))}
       {sketch.prop === "wall" && (
         <path
           d="M254 24V229m0-190 15-15m-15 40 15-15m-15 40 15-15m-15 40 15-15m-15 40 15-15m-15 40 15-15m-15 40 15-15"
@@ -102,13 +118,13 @@ export function SketchFigure({
         </g>
       ))}
       <path
-        d={`M${shoulder.join(",")} L${hip.join(",")}`}
+        d={spine}
         stroke="#365a4e"
         strokeWidth="30"
         strokeLinecap="round"
       />
       <path
-        d={`M${shoulder.join(",")} L${hip.join(",")}`}
+        d={spine}
         stroke="#eef3e9"
         strokeWidth="25"
         strokeLinecap="round"
@@ -142,18 +158,22 @@ export function SketchFigure({
         stroke="#365a4e"
         strokeWidth="2.5"
       />
-      <path
-        d={`M${head[0] + 6} ${head[1] - 2}h2`}
+      {!sketch.prone && <path
+        d={`M${head[0] + (sketch.facingLeft ? -8 : 6)} ${head[1] - 2}h2`}
         stroke="#365a4e"
         strokeWidth="2"
-      />
+      />}
       {[fa, na].map(([x, y], i) => (
         <path
           key={i}
           d={
-            sketch.toeAnchor
+            sketch.prone
+              ? `M${x} ${y}l${i ? 6 : -6} 8`
+              : sketch.toeAnchor || (sketch.rearToe && i === 0)
               ? `M${x - 4} ${y + 3}L${x + 11} 223`
-              : `M${x - 4} ${y + 3}h15`
+              : sketch.toeTap
+              ? `M${x} ${y}l10 ${Math.max(-10, (y - 184) / 3)}`
+              : `M${x + (sketch.facingLeft ? 4 : -4)} ${y + 3}h${sketch.facingLeft ? -15 : 15}`
           }
           stroke="#365a4e"
           strokeWidth="5"
@@ -194,6 +214,12 @@ export function SketchFigure({
       {sketch.weights === "goblet" && (
         <g transform={`rotate(90 ${nw.join(" ")})`}>{dumbbell(nw, "goblet")}</g>
       )}
+      {sketch.track?.map(i => (
+        <circle key={i} cx={pose[i][0]} cy={pose[i][1]} r="4.5" fill="#b85c38" stroke="#fff" strokeWidth="1.5" />
+      ))}
+      {sketch.tapShoulder && [fw, nw].map(([x,y], i) => (
+        <circle key={i} cx={x} cy={y} r="6" fill={y < 160 ? "#b85c38" : "#365a4e"} stroke="white" strokeWidth="1.5" />
+      ))}
     </svg>
   );
 }
@@ -206,6 +232,7 @@ export function ExerciseSketch({ exercise }: { exercise: ExerciseDefinition }) {
   const [speed, setSpeed] = useState(1);
   const [progress, setProgress] = useState(0);
   const elapsed = useRef(0);
+  const duration = exercise.held ? 10000 : sketch?.alternating ? 8000 : 6000;
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const preference = () => {
@@ -230,12 +257,12 @@ export function ExerciseSketch({ exercise }: { exercise: ExerciseDefinition }) {
       if (last !== undefined)
         elapsed.current += Math.min(time - last, 100) * speed;
       last = time;
-      setProgress(elapsed.current / (exercise.held ? 10000 : 6000));
+      setProgress(elapsed.current / duration);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, visible, speed, sketch, exercise.held]);
+  }, [playing, visible, speed, sketch, duration]);
   if (!sketch)
     return (
       <div className="exercise-demo-instructions">
@@ -254,17 +281,7 @@ export function ExerciseSketch({ exercise }: { exercise: ExerciseDefinition }) {
       </div>
     );
   const cycle = progress % 1;
-  const phase = exercise.held
-    ? cycle < 0.2
-      ? 0
-      : cycle < 0.8
-        ? 1
-        : 2
-    : cycle < 0.25
-      ? 0
-      : cycle < 0.75
-        ? 1
-        : 2;
+  const cue = demoCue(exercise.id, exercise.held, cycle);
   return (
     <div className="exercise-demo-layout">
       <div className="exercise-demo-visual">
@@ -272,24 +289,21 @@ export function ExerciseSketch({ exercise }: { exercise: ExerciseDefinition }) {
           {sketch.view} view ·{" "}
           {sketch.view === "Front"
             ? "正面"
+            : sketch.view === "Overhead"
+              ? "俯視"
             : sketch.view === "Side"
               ? "側面"
               : "斜側面"}
         </span>
         {reduced && !playing ? (
           <div className="exercise-static-poses">
-            {[sketch.poses[0], sketch.poses[1]].map((pose, index) => (
-              <figure key={index}>
-                <SketchFigure
-                  pose={pose}
-                  sketch={sketch}
-                  label={`${exercise.title_en}: ${index ? "movement / hold" : "start"}`}
-                />
-                <figcaption>
-                  {index ? "Movement / hold · 動作／保持" : "Start · 起始"}
-                </figcaption>
-              </figure>
-            ))}
+            {stillFrames(sketch).map((frame, index) => {
+              const caption = !index ? "Start · 起始" : demoCue(exercise.id, exercise.held, exercise.held ? 0 : (frame - 0.5) / sketch.poses.length);
+              return <figure key={frame}>
+                <SketchFigure pose={sketch.poses[frame]} sketch={sketch} label={`${exercise.title_en} · ${caption}`} />
+                <figcaption>{caption}</figcaption>
+              </figure>;
+            })}
           </div>
         ) : (
           <>
@@ -299,14 +313,17 @@ export function ExerciseSketch({ exercise }: { exercise: ExerciseDefinition }) {
               label={`${exercise.title_en} demonstration / ${exercise.title_zh}示範`}
             />
             <p className="exercise-phase" aria-hidden="true">
-              {
-                [
-                  "Start · 起始",
-                  exercise.held ? "Hold · 保持" : "Move · 動作",
-                  "Return · 返回"
-                ][phase]
-              }
+              {cue}
             </p>
+            {!reduced && <input type="range" className="demo-scrubber" min="0" max="999"
+              aria-label="Demonstration position / 示範進度" aria-valuetext={cue}
+              value={Math.floor(cycle * 1000)}
+              onChange={event => {
+                setPlaying(false);
+                const fraction = Number(event.target.value) / 1000;
+                elapsed.current = fraction * duration;
+                setProgress(fraction);
+              }} />}
           </>
         )}
         <div className="exercise-demo-controls">
@@ -339,7 +356,7 @@ export function ExerciseSketch({ exercise }: { exercise: ExerciseDefinition }) {
         </small>
       </div>
       <div className="exercise-demo-instructions">
-        <h4>How to do it / 動作示範</h4>
+        <h4>{exercise.title_en} / <span lang="zh-Hant">{exercise.title_zh}</span></h4>
         {sketch.tubeStraps && <p>{sketch.singleTube ? "Setup: one handle connected to the same-side foot strap." : "Setup: two handled tubes connected to their matching foot straps."}<br /><span lang="zh-Hant">{sketch.singleTube ? "裝配：一個手柄接同側腳套。" : "裝配：兩側手柄拉力管接各自腳套。"}</span></p>}
         {sketch.chestPad && <p>Setup: use the padded chest-expander assembly across the upper back{sketch.bar ? ", attached to both bar ends" : " with its handles"}.<br /><span lang="zh-Hant">裝配：胸推器背墊置於上背，{sketch.bar ? "兩側接橫桿端扣環" : "配兩側手柄"}。</span></p>}
         <ol>

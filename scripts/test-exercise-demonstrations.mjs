@@ -6,13 +6,14 @@ import { loadTypeScriptModule as load } from "./lib/load-typescript.mjs";
 const { exercises, canonicalCopy, resolveExercise } = load(
   "src/lib/exercises/catalogue.ts"
 );
-const { sketches, interpolatePose } = load("src/lib/exercises/poses.ts");
+const { sketches, interpolatePose, demoCue, stillFrames } = load("src/lib/exercises/poses.ts");
 const { generatedPlanSchema, structuredPlanSchema, generationResponseSchema } =
   load("src/lib/planSchema.ts");
-assert.equal(exercises.length, 35);
-assert.equal(new Set(exercises.map((e) => e.id)).size, 35);
+assert.equal(exercises.length, 54);
+assert.equal(new Set(exercises.map((e) => e.id)).size, exercises.length);
+assert.equal(Object.keys(sketches).length, exercises.length);
 const migration = fs.readFileSync(
-  "supabase/migrations/20260907095936_innstar_chest_core.sql",
+  "supabase/migrations/20261214080000_four_focus_exercises.sql",
   "utf8"
 );
 for (const exercise of exercises) {
@@ -26,11 +27,18 @@ for (const exercise of exercises) {
   );
   const sketch = sketches[exercise.id];
   assert.ok(sketch, exercise.id);
+  assert.ok(stillFrames(sketch).every(i => sketch.poses[i]));
+  if (sketch.alternating) {
+    assert.equal(stillFrames(sketch).length, 3);
+    assert.deepEqual(interpolatePose(sketch, 0.5, false), sketch.poses[0]);
+    assert.notDeepEqual(interpolatePose(sketch, 0.25, false), interpolatePose(sketch, 0.75, false));
+  }
   assert.ok(
     new Set(sketch.poses.map((p) => JSON.stringify(p))).size > 1,
     `${exercise.id} moves`
   );
   for (let t = 0; t <= 1; t += 0.025) {
+    assert.ok(demoCue(exercise.id, exercise.held, t), exercise.id);
     const pose = interpolatePose(sketch, t, exercise.held);
     assert.equal(pose.length, 11);
     assert.ok(pose.flat().every(Number.isFinite));
@@ -116,6 +124,7 @@ assert.equal(
 let rpcCalls = 0;
 let savedPayload;
 let testEquipment = "none";
+let testFocus = null;
 const db = {
   auth: { getUser: async () => ({ data: { user: { id: "test-user" } } }) },
   from(table) {
@@ -127,7 +136,8 @@ const db = {
               id: "target",
               user_id: "test-user",
               equipment: testEquipment,
-              exercise_minutes: 20
+              focus: testFocus,
+              exercise_minutes: testFocus ? 35 : 20
             }
           : table === "daily_plans"
             ? null
@@ -262,14 +272,47 @@ try {
     savedPayload.p_plan_json.sections[0].items[0].exercise_id,
     first.id
   );
-  assert.equal(savedPayload.p_prompt_inputs.exercise_catalogue_version, 3);
+  assert.equal(savedPayload.p_prompt_inputs.exercise_catalogue_version, 4);
+
+  testFocus = "Chest/back/core/leg";
+  testEquipment = serializeEquipment({...emptyEquipment(),selected:["kit","bodyweight"],primary:"kit",
+    kit:{rating:6,unit:"kg",basis:"unknown",tubesPerSide:2}});
+  const selection = {
+    warm_up: ["march-in-place", "arm-circle", "cat-cow"],
+    main_workout: ["innstar-standing-chest-press", "handled-tube-seated-row-hold", "handled-tube-suitcase-hold",
+      "split-squat", "single-leg-bridge", "palm-press", "tabletop-toe-tap"].map(exercise_id => ({exercise_id,work_seconds:15})),
+    cool_down: ["knee-to-chest", "supine-chest-stretch", "childs-pose"]
+  };
+  let output = {status:"ready",reason_en:"",reason_zh:"",plan:selection};
+  globalThis.fetch = async (_, init) => {
+    const body = JSON.parse(init.body);
+    assert.ok(body.messages[1].content.includes("7 distinct main moves"));
+    const schema = body.response_format.json_schema.schema.properties.plan.anyOf[0];
+    assert.equal(schema.properties.main_workout.minItems, 7);
+    assert.ok(!schema.properties.main_workout.items.properties.exercise_id.enum.includes("wall-sit"));
+    return Response.json({choices:[{message:{content:JSON.stringify(output)}}]});
+  };
+  const generate = () => POST(new Request("http://localhost/api/plans/generate", {method:"POST",body:"{}"}));
+  assert.equal((await generate()).status,200);
+  assert.equal(rpcCalls,2);
+  const items=savedPayload.p_plan_json.sections.flatMap(section=>section.items);
+  assert.equal(items.reduce((total,item)=>total+item.planned_seconds,0),2100);
+  assert.ok(items.find(i=>i.exercise_id==="handled-tube-suitcase-hold").prescription.includes("6 kg"));
+  assert.ok(savedPayload.p_plan_markdown.includes("單腿臀橋"));
+  selection.main_workout[2].exercise_id="dead-bug"; // Bodyweight core cannot fulfill kit core.
+  assert.equal((await generate()).status,422);
+  selection.main_workout[2].exercise_id="wall-sit";
+  assert.equal((await generate()).status,502);
+  output={status:"unavailable",reason_en:"Unsuitable",reason_zh:"不適合",plan:null};
+  assert.equal((await generate()).status,422);
+  assert.equal(rpcCalls,2);
 } finally {
   globalThis.fetch = oldFetch;
   if (oldKey === undefined) delete process.env.OPENROUTER_API_KEY;
   else process.env.OPENROUTER_API_KEY = oldKey;
 }
 console.log(
-  "35 sketch assets, catalogue validation, historical matching and generation failure tests passed."
+  "54 sketch assets, catalogue validation, historical matching and generation failure tests passed."
 );
 
 // A missing bundled pose must retain usable instructions rather than crash the card.
@@ -336,8 +379,9 @@ for(let t=0;t<1;t+=.05) {
 }
 const { buildPlanPrompt } = load("src/lib/planPrompt.ts");
 const prompt=buildPlanPrompt({target:{equipment:primary},bodyStatus:null,weightLogs:[],historyDigest:{},previousPlan:null,todayHk:"2026-09-07"});
-const catalogue=JSON.parse(prompt[1].content.split("Supported exercise catalogue (version 3):\n")[1].split("\n\nUser body status:")[0]);
+const catalogue=JSON.parse(prompt[1].content.split("Supported exercise catalogue (version 4):\n")[1].split("\n\nUser body status:")[0]);
 assert.ok(catalogue.some(e=>e.focus==="chest"));
 assert.ok(catalogue.some(e=>e.focus==="back"));
 assert.ok(catalogue.some(e=>e.focus==="core"));
+assert.ok(catalogue.some(e=>e.focus==="legs"));
 assert.ok(!catalogue.some(e=>e.exercise_id==="band-pull-apart"));

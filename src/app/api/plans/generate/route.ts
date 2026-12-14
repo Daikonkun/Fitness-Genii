@@ -9,6 +9,8 @@ import {
 } from "@/lib/planSchema";
 import { bandEquipmentCompatible, missingKitFocus } from "@/lib/exercises/equipment";
 import { EXERCISE_CATALOGUE_VERSION, getExercise } from "@/lib/exercises/catalogue";
+import { buildRotation, rotationSchema } from "@/lib/exercises/rotation";
+import { rotationSize } from "@/lib/exercises/rotationSettings";
 import { buildPlanPrompt } from "@/lib/planPrompt";
 import { createClient } from "@/lib/supabase/server";
 import type {
@@ -26,7 +28,7 @@ const generateSchema = z.object({
 });
 
 function getHistoryStart(todayHk: string) {
-  const date = new Date(`${todayHk}T00:00:00+08:00`);
+  const date = new Date(`${todayHk}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - 27);
   return date.toISOString().slice(0, 10);
 }
@@ -94,6 +96,7 @@ export async function POST(request: Request) {
         .eq("user_id", user.id)
         .gte("plan_date", getHistoryStart(todayHk))
         .order("plan_date", { ascending: false })
+        .order("revision", { ascending: false })
         .limit(60)
     ]);
 
@@ -121,10 +124,15 @@ export async function POST(request: Request) {
         .from("plan_items")
         .select("*")
         .in("plan_id", historyPlanIds)
+        .order("created_at", { ascending: false })
         .order("section_position", { ascending: true })
         .order("item_position", { ascending: true })
+        .limit(120)
     : { data: [] };
-  const historyItems = (historyItemsResult.data ?? []) as PlanItem[];
+  const byPlan = new Map(historyPlans.map((plan, index) => [plan.id, { ...plan, index }]));
+  const historyItems = ((historyItemsResult.data ?? []) as PlanItem[]).sort((a, b) =>
+    byPlan.get(a.plan_id)!.index - byPlan.get(b.plan_id)!.index ||
+    a.section_position - b.section_position || a.item_position - b.item_position);
   const historyItemIds = historyItems.map((item) => item.id);
   const historyIntervalsResult = historyItemIds.length
     ? await supabase
@@ -155,7 +163,11 @@ export async function POST(request: Request) {
       status: plan.status,
       completion_percentage: plan.completion_percentage
     })),
-    measured_items: historyItems.slice(0, 120).map((item) => ({
+    measured_items: historyItems.map((item) => ({
+      date: byPlan.get(item.plan_id)?.plan_date,
+      revision: byPlan.get(item.plan_id)?.revision,
+      section: item.section_type,
+      exercise_id: item.exercise_id,
       exercise_en: item.title_en,
       exercise_zh: item.title_zh,
       prescription: item.prescription,
@@ -165,6 +177,13 @@ export async function POST(request: Request) {
   };
   const currentPlan = (currentPlanResult.data as DailyPlan | null) ?? null;
   const previousPlan = currentPlan?.plan_json ?? currentPlan?.plan_markdown ?? null;
+  const rotation = rotationSize(target) ? rotationSchema(target) : null;
+  let responseSchema: object = generationResponseJsonSchema;
+  if (rotation) {
+    const jsonSchema = z.toJSONSchema(rotation);
+    delete jsonSchema.$schema;
+    responseSchema = jsonSchema;
+  }
   const messages = buildPlanPrompt({
     bodyStatus,
     target,
@@ -194,7 +213,7 @@ export async function POST(request: Request) {
         json_schema: {
           name: "fitness_genii_daily_plan",
           strict: true,
-          schema: generationResponseJsonSchema
+          schema: responseSchema
         }
       }
     })
@@ -228,6 +247,22 @@ export async function POST(request: Request) {
     );
   }
 
+  if (rotation) {
+    const result = rotation.safeParse(parsedPlanJson);
+    if (!result.success) {
+      return NextResponse.json({ error: "Invalid exercise selections. / 動作選項無效。" }, { status: 502 });
+    }
+    if (result.data.status === "ready" && result.data.plan) {
+      const plan = buildRotation(result.data.plan, target, historyItems);
+      if (!plan) {
+        return NextResponse.json({
+          error: "Too few distinct options for all four areas with these settings. Your plan is unchanged. / 未有足夠合適動作涵蓋四個部位，原計劃不變。",
+          code: "rotation_unavailable"
+        }, {status: 422});
+      }
+      parsedPlanJson = { ...result.data, plan };
+    }
+  }
   const structuredPlanResult = generationResponseSchema.safeParse(parsedPlanJson);
   if (!structuredPlanResult.success) {
     return NextResponse.json(

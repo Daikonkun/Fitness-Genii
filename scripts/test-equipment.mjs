@@ -5,11 +5,17 @@ const {exercises}=load('src/lib/exercises/catalogue.ts');
 const {bandEquipmentCompatible,missingKitFocus}=load('src/lib/exercises/equipment.ts');
 const find=id=>exercises.find(e=>e.id===id);
 const body=emptyEquipment();
+for (const exercise of exercises) {
+  assert.equal(bandEquipmentCompatible(exercise,"none"), configAllows(exercise,body));
+}
 assert.deepEqual(readEquipmentConfig(serializeEquipment(body)),body);
 for(const invalid of ['equipment:v1:{bad','equipment:v2:{}','equipment:v1:{}']) assert.equal(readEquipmentConfig(invalid),null);
 const one={...body,selected:['dumbbells'],primary:'dumbbells',dumbbells:{weight:5,unit:'kg',count:1}};
 assert.ok(equipmentConfigSchema.safeParse(one).success);
 assert.ok(configAllows(find('goblet-squat'),one));
+assert.ok(configAllows(find('single-arm-floor-press'),one));
+assert.ok(!configAllows(find('dumbbell-bent-over-row'),one));
+assert.ok(!configAllows(find('wall-sit'),one));
 assert.ok(!configAllows(find('dumbbell-floor-press'),one));
 assert.ok(!configAllows(find('supported-dumbbell-row'),one));
 assert.ok(configAllows(find('supported-dumbbell-row'),{...one,supports:{chair:true,wall:false}}));
